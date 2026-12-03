@@ -1,0 +1,359 @@
+{
+  "source": "Office for National Statistics · Police Force Area data tables, C4",
+  "sourceUrl": "https://www.ons.gov.uk/peoplepopulationandcommunity/crimeandjustice/datasets/policeforceareadatatables",
+  "dataDate": "2025-07 to 2026-06",
+  "boroughs": {
+    "Barking and Dagenham": {
+      "rate": 84.74,
+      "breakdown": {
+        "Violence against the person": 32.07,
+        "Sexual offences": 3.34,
+        "Robbery": 3.76,
+        "Theft offences": 26.28,
+        "Burglary": 3.83,
+        "Vehicle offences": 8.6
+      }
+    },
+    "Barnet": {
+      "rate": 69.37,
+      "breakdown": {
+        "Violence against the person": 20.39,
+        "Sexual offences": 2.06,
+        "Robbery": 2.03,
+        "Theft offences": 30.1,
+        "Burglary": 5.18,
+        "Vehicle offences": 8.72
+      }
+    },
+    "Bexley": {
+      "rate": 60.87,
+      "breakdown": {
+        "Violence against the person": 21.45,
+        "Sexual offences": 2.17,
+        "Robbery": 1.53,
+        "Theft offences": 19.88,
+        "Burglary": 3.01,
+        "Vehicle offences": 5.96
+      }
+    },
+    "Brent": {
+      "rate": 91.31,
+      "breakdown": {
+        "Violence against the person": 28.49,
+        "Sexual offences": 2.58,
+        "Robbery": 3.81,
+        "Theft offences": 34.72,
+        "Burglary": 4.89,
+        "Vehicle offences": 7.74
+      }
+    },
+    "Bromley": {
+      "rate": 69.78,
+      "breakdown": {
+        "Violence against the person": 20.43,
+        "Sexual offences": 2.19,
+        "Robbery": 1.97,
+        "Theft offences": 28.76,
+        "Burglary": 3.59,
+        "Vehicle offences": 9.8
+      }
+    },
+    "Camden": {
+      "rate": 173.54,
+      "breakdown": {
+        "Violence against the person": 35.57,
+        "Sexual offences": 4.58,
+        "Robbery": 6.87,
+        "Theft offences": 98.53,
+        "Burglary": 9.5,
+        "Vehicle offences": 9.79
+      }
+    },
+    "Croydon": {
+      "rate": 81.65,
+      "breakdown": {
+        "Violence against the person": 27.84,
+        "Sexual offences": 3.1,
+        "Robbery": 2.54,
+        "Theft offences": 29.36,
+        "Burglary": 4.11,
+        "Vehicle offences": 8.7
+      }
+    },
+    "Ealing": {
+      "rate": 81.89,
+      "breakdown": {
+        "Violence against the person": 26.84,
+        "Sexual offences": 2.65,
+        "Robbery": 2.4,
+        "Theft offences": 32.19,
+        "Burglary": 4.61,
+        "Vehicle offences": 10.48
+      }
+    },
+    "Enfield": {
+      "rate": 87.01,
+      "breakdown": {
+        "Violence against the person": 26.84,
+        "Sexual offences": 2.85,
+        "Robbery": 3.11,
+        "Theft offences": 35.37,
+        "Burglary": 5.88,
+        "Vehicle offences": 10.95
+      }
+    },
+    "Greenwich": {
+      "rate": 90.17,
+      "breakdown": {
+        "Violence against the person": 30.85,
+        "Sexual offences": 3.08,
+        "Robbery": 2.97,
+        "Theft offences": 32.46,
+        "Burglary": 4.42,
+        "Vehicle offences": 7.95
+      }
+    },
+    "Hackney": {
+      "rate": 117.47,
+      "breakdown": {
+        "Violence against the person": 30.26,
+        "Sexual offences": 3.41,
+        "Robbery": 5.86,
+        "Theft offences": 53.8,
+        "Burglary": 6.69,
+        "Vehicle offences": 6.64
+      }
+    },
+    "Hammersmith and Fulham": {
+      "rate": 106.82,
+      "breakdown": {
+        "Violence against the person": 30.56,
+        "Sexual offences": 3.66,
+        "Robbery": 2.91,
+        "Theft offences": 46.75,
+        "Burglary": 5.93,
+        "Vehicle offences": 8.27
+      }
+    },
+    "Haringey": {
+      "rate": 103.35,
+      "breakdown": {
+        "Violence against the person": 30.12,
+        "Sexual offences": 3.47,
+        "Robbery": 4.68,
+        "Theft offences": 44.28,
+        "Burglary": 5.09,
+        "Vehicle offences": 11.25
+      }
+    },
+    "Harrow": {
+      "rate": 60.61,
+      "breakdown": {
+        "Violence against the person": 19.06,
+        "Sexual offences": 1.8,
+        "Robbery": 2.19,
+        "Theft offences": 25.36,
+        "Burglary": 4.47,
+        "Vehicle offences": 6.53
+      }
+    },
+    "Havering": {
+      "rate": 68.95,
+      "breakdown": {
+        "Violence against the person": 22.82,
+        "Sexual offences": 2.06,
+        "Robbery": 2.25,
+        "Theft offences": 25.36,
+        "Burglary": 3.07,
+        "Vehicle offences": 7.54
+      }
+    },
+    "Hillingdon": {
+      "rate": 92.56,
+      "breakdown": {
+        "Violence against the person": 26.48,
+        "Sexual offences": 2.9,
+        "Robbery": 2.23,
+        "Theft offences": 37.31,
+        "Burglary": 4.24,
+        "Vehicle offences": 10.52
+      }
+    },
+    "Hounslow": {
+      "rate": 87.64,
+      "breakdown": {
+        "Violence against the person": 30.01,
+        "Sexual offences": 2.66,
+        "Robbery": 2.12,
+        "Theft offences": 33.49,
+        "Burglary": 4.67,
+        "Vehicle offences": 8.8
+      }
+    },
+    "Islington": {
+      "rate": 133.95,
+      "breakdown": {
+        "Violence against the person": 33.75,
+        "Sexual offences": 3.59,
+        "Robbery": 5.74,
+        "Theft offences": 64.06,
+        "Burglary": 6.65,
+        "Vehicle offences": 7.48
+      }
+    },
+    "Kensington and Chelsea": {
+      "rate": 142.43,
+      "breakdown": {
+        "Violence against the person": 31.31,
+        "Sexual offences": 3.84,
+        "Robbery": 3.67,
+        "Theft offences": 77.91,
+        "Burglary": 8.12,
+        "Vehicle offences": 13.9
+      }
+    },
+    "Kingston upon Thames": {
+      "rate": 67.12,
+      "breakdown": {
+        "Violence against the person": 21.43,
+        "Sexual offences": 2.5,
+        "Robbery": 1.41,
+        "Theft offences": 26.35,
+        "Burglary": 3.08,
+        "Vehicle offences": 5.77
+      }
+    },
+    "Lambeth": {
+      "rate": 116.5,
+      "breakdown": {
+        "Violence against the person": 30.74,
+        "Sexual offences": 4.04,
+        "Robbery": 5.79,
+        "Theft offences": 54.36,
+        "Burglary": 5.35,
+        "Vehicle offences": 7.95
+      }
+    },
+    "Lewisham": {
+      "rate": 96.76,
+      "breakdown": {
+        "Violence against the person": 33.06,
+        "Sexual offences": 3.64,
+        "Robbery": 3.5,
+        "Theft offences": 34.64,
+        "Burglary": 4.92,
+        "Vehicle offences": 7.94
+      }
+    },
+    "Merton": {
+      "rate": 59.07,
+      "breakdown": {
+        "Violence against the person": 20.04,
+        "Sexual offences": 2.46,
+        "Robbery": 1.56,
+        "Theft offences": 22.28,
+        "Burglary": 3.22,
+        "Vehicle offences": 5.7
+      }
+    },
+    "Newham": {
+      "rate": 106.32,
+      "breakdown": {
+        "Violence against the person": 29.74,
+        "Sexual offences": 2.98,
+        "Robbery": 4.57,
+        "Theft offences": 48.77,
+        "Burglary": 4.52,
+        "Vehicle offences": 11.48
+      }
+    },
+    "Redbridge": {
+      "rate": 75.64,
+      "breakdown": {
+        "Violence against the person": 26.85,
+        "Sexual offences": 2.34,
+        "Robbery": 2.47,
+        "Theft offences": 29.08,
+        "Burglary": 3.56,
+        "Vehicle offences": 8.03
+      }
+    },
+    "Richmond upon Thames": {
+      "rate": 56.52,
+      "breakdown": {
+        "Violence against the person": 15.66,
+        "Sexual offences": 1.84,
+        "Robbery": 1.27,
+        "Theft offences": 25.5,
+        "Burglary": 3.98,
+        "Vehicle offences": 7.7
+      }
+    },
+    "Southwark": {
+      "rate": 122.69,
+      "breakdown": {
+        "Violence against the person": 29.19,
+        "Sexual offences": 3.53,
+        "Robbery": 6.19,
+        "Theft offences": 62.61,
+        "Burglary": 7.05,
+        "Vehicle offences": 7.2
+      }
+    },
+    "Sutton": {
+      "rate": 61.25,
+      "breakdown": {
+        "Violence against the person": 22.28,
+        "Sexual offences": 2.26,
+        "Robbery": 1.38,
+        "Theft offences": 21.27,
+        "Burglary": 3.55,
+        "Vehicle offences": 5.54
+      }
+    },
+    "Tower Hamlets": {
+      "rate": 109.28,
+      "breakdown": {
+        "Violence against the person": 32.01,
+        "Sexual offences": 3.64,
+        "Robbery": 3.93,
+        "Theft offences": 46.31,
+        "Burglary": 7.0,
+        "Vehicle offences": 7.55
+      }
+    },
+    "Waltham Forest": {
+      "rate": 80.14,
+      "breakdown": {
+        "Violence against the person": 23.34,
+        "Sexual offences": 2.61,
+        "Robbery": 2.67,
+        "Theft offences": 33.56,
+        "Burglary": 4.47,
+        "Vehicle offences": 8.45
+      }
+    },
+    "Wandsworth": {
+      "rate": 76.61,
+      "breakdown": {
+        "Violence against the person": 22.53,
+        "Sexual offences": 2.58,
+        "Robbery": 2.3,
+        "Theft offences": 33.61,
+        "Burglary": 4.68,
+        "Vehicle offences": 7.91
+      }
+    },
+    "Westminster": {
+      "rate": 342.08,
+      "breakdown": {
+        "Violence against the person": 52.93,
+        "Sexual offences": 7.34,
+        "Robbery": 13.63,
+        "Theft offences": 221.99,
+        "Burglary": 11.82,
+        "Vehicle offences": 13.13
+      }
+    }
+  }
+}
