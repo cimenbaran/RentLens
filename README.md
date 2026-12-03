@@ -94,3 +94,5 @@ RentLens can also refresh an authorized Apify dataset. Send `{"action":"refresh"
 | `POST /api/rank` | Full or partial preferences. |
 
 Run `npm run typecheck` and `npm run build` to verify the project.
+
+Run `npm run build:pages` to generate the public GitHub Pages preview in `out/`. The preview build uses bundled demo data and public assets.

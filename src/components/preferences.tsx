@@ -2,7 +2,9 @@
 
 import { ArrowRight, BadgePoundSterling, ChevronDown, ChevronRight, Home, MapPin, RotateCcw, SlidersHorizontal, TrainFront, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { COMMUTE_DESTINATIONS } from "@/lib/commute-estimate";
 import type { Preferences, RentalProperty } from "@/lib/types";
+import { staticPreview } from "./dashboard-config";
 import { factors, taxOptions, titleCase } from "./presentation";
 
 interface Props {
@@ -108,7 +110,12 @@ export default function PreferencePanel({ value, onChange, onReset, properties, 
         </div>
       </Section>
       <Section icon={<TrainFront size={16} />} title="Commute" open={open.commute} toggle={() => setSection("commute")}>
-        <form className="rl-destination-form" onSubmit={(event) => {
+        {staticPreview ? <label className="rl-field"><span>Destination preset</span>
+          <select value={value.destination} onChange={(event) => onDestinationSubmit(event.currentTarget.value)}>
+            {COMMUTE_DESTINATIONS.map((name) => <option value={name} key={name}>{name}</option>)}
+          </select>
+          <span className="rl-field-note">Commute times are distance-based estimates.</span>
+        </label> : <form className="rl-destination-form" onSubmit={(event) => {
           event.preventDefault();
           onDestinationSubmit(destinationDraft);
         }}>
@@ -118,12 +125,12 @@ export default function PreferencePanel({ value, onChange, onReset, properties, 
               <input placeholder="Station or postcode" value={destinationDraft} maxLength={180} title={destinationDraft || undefined}
                 onChange={(event) => onDestinationDraft(event.currentTarget.value)} list="rl-destinations" />
               <datalist id="rl-destinations">
-                {["UCL Main Campus, Bloomsbury", "Imperial College London", "Canary Wharf", "London Bridge", "King’s College London"].map((name) => <option value={name} key={name} />)}
+                {COMMUTE_DESTINATIONS.map((name) => <option value={name} key={name} />)}
               </datalist>
               <button type="submit" className={`rl-destination-submit${destinationDraft.trim() === value.destination ? "" : " has-edit"}`} aria-label="Update commute destination" title="Update commute destination"><ArrowRight size={14} /></button>
             </span>
           </label>
-        </form>
+        </form>}
         <NumberField label="Max commute" value={value.maxCommute} onChange={(next) => onChange("maxCommute", next)} max={240} suffix="min" />
         {commuteLoading && <span className="rl-field-note" role="status">Checking journey estimates…</span>}
       </Section>

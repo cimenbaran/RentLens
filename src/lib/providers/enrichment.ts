@@ -1,8 +1,11 @@
+import { boroughSafety, withBoroughSafety } from "../borough-safety";
 import { validCoordinates } from "../commute-estimate";
 import type { RentalProperty, SafetyData } from "../types";
 import { CrystalRoofProvider } from "./crystal-roof";
-import { boroughSafety, PoliceDataProvider } from "./police";
+import { PoliceDataProvider } from "./police";
 import { lookupPostcode } from "./postcodes";
+
+export { withBoroughSafety } from "../borough-safety";
 
 const crystalRoof = new CrystalRoofProvider();
 const policeData = new PoliceDataProvider();
@@ -17,18 +20,6 @@ const unavailableSafety: SafetyData = {
   dataDate: null,
   confidence: "unavailable",
 };
-
-export function withBoroughSafety(property: RentalProperty): RentalProperty {
-  const official = boroughSafety(property.borough);
-  if (!official) return property.boroughSafety ? { ...property, boroughSafety: undefined } : property;
-
-  const hasSafety = property.safety.score !== null || property.safety.annualCrimeRate !== null;
-  if (!hasSafety) return { ...property, safety: official, boroughSafety: undefined };
-  if (property.safety.scoreBasis === official.scoreBasis) {
-    return property.boroughSafety ? { ...property, boroughSafety: undefined } : property;
-  }
-  return { ...property, boroughSafety: official };
-}
 
 export async function enrichProperty(input: RentalProperty, exactCouncilTax = false): Promise<RentalProperty> {
   if (input.isSynthetic) return withBoroughSafety(input);

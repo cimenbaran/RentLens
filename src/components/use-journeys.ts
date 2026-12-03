@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CommuteData, CommuteOrigin, Commutes, RentalProperty } from "@/lib/types";
+import { staticPreview } from "./dashboard-config";
 
 function originKey(property: RentalProperty) {
   if (property.postcode && property.locationPrecision !== "area") return property.postcode.replace(/\s/g, "").toUpperCase();
@@ -24,7 +25,7 @@ export default function useJourneys(properties: RentalProperty[], eligible: Rent
   }))].slice(0, limit).join("|");
 
   useEffect(() => {
-    if (!destination.trim() || !signature) return;
+    if (staticPreview || !destination.trim() || !signature) return;
     const controller = new AbortController();
     const cached = cache.current.get(key) ?? new Map<string, CommuteData>();
     cache.current.set(key, cached);

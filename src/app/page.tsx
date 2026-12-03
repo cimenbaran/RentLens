@@ -3,8 +3,11 @@
 import dynamic from "next/dynamic";
 import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, Banknote, Building2, CircleHelp, DoorOpen, FlaskConical, MapPin, ScanSearch, SlidersHorizontal, Upload, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { withBoroughSafety } from "@/lib/borough-safety";
+import { getDemoListings } from "@/lib/demo-listings";
 import { defaultPreferences, rankProperties, selectCommuteCandidates } from "@/lib/ranking";
 import type { Preferences, PropertyDataset, RentalProperty, SortOrder } from "@/lib/types";
+import { dashboardPath, staticPreview } from "@/components/dashboard-config";
 import PreferencePanel from "@/components/preferences";
 import RentalCard from "@/components/rental-card";
 import RentalDetails, { Modal } from "@/components/rental-details";
@@ -161,7 +164,11 @@ function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: (
 }
 
 export default function Page() {
-  const [dataset, setDataset] = useState<PropertyDataset | null>(null);
+  const [dataset, setDataset] = useState<PropertyDataset | null>(() => {
+    if (!staticPreview) return null;
+    const demo = getDemoListings();
+    return { ...demo, properties: demo.properties.map(withBoroughSafety) };
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
   const [destinationDraft, setDestinationDraft] = useState(defaultPreferences.destination);
@@ -176,6 +183,7 @@ export default function Page() {
   const properties = dataset?.properties ?? emptyProperties;
 
   const fetchProperties = useCallback(async (signal?: AbortSignal) => {
+    if (staticPreview) return false;
     try {
       const response = await fetch("/api/properties", { cache: "no-store", signal });
       if (!response.ok) throw new Error("Unable to load the rental dataset.");
@@ -191,6 +199,7 @@ export default function Page() {
   }, []);
 
   useEffect(() => {
+    if (staticPreview) return;
     const controller = new AbortController();
     void fetchProperties(controller.signal);
     return () => controller.abort();
@@ -209,7 +218,7 @@ export default function Page() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [datasetExpiry, fetchProperties]);
 
-  const eligible = useMemo(() => selectCommuteCandidates(properties, preferences), [properties, preferences]);
+  const eligible = useMemo(() => staticPreview ? emptyProperties : selectCommuteCandidates(properties, preferences), [properties, preferences]);
   const journeys = useJourneys(properties, eligible, preferences.destination, dataset?.updatedAt ?? "", visibleCount);
   const ranked = useMemo(() => rankProperties(properties, preferences, journeys.commutes), [properties, preferences, journeys.commutes]);
   const selected = useMemo(() => {
@@ -218,6 +227,7 @@ export default function Page() {
   }, [selectedId, ranked, properties, preferences, journeys.commutes]);
 
   const enrich = useCallback((id: string, version: string, exactCouncilTax: boolean) => {
+    if (staticPreview) return Promise.resolve();
     const key = `${version}|${id}|${exactCouncilTax}`;
     let request = enrichRequests.current.get(key);
     if (!request) {
@@ -291,12 +301,12 @@ export default function Page() {
   const bestSaving = Math.max(0, ...ranked.map((row) => row.potentialAnnualRentSaving ?? 0));
   const locations = new Set(ranked.filter((row) => row.property.latitude !== null && row.property.longitude !== null).map((row) => `${row.property.latitude},${row.property.longitude}`)).size;
   const demo = dataMode === "demo";
-  const datasetLabel = demo ? "Demo dataset"
+  const datasetLabel = staticPreview ? "Public demo" : demo ? "Demo dataset"
     : dataset?.provider === "pmi" ? "Live PMI listings"
       : dataset?.provider === "propertydata" ? "PropertyData sample"
         : dataMode === "live" ? "Live listings" : "Imported listings";
   const snapshotDate = dataset?.provider === "pmi" ? Date.parse(dataset.updatedAt) : NaN;
-  const datasetCaption = demo ? "Synthetic listings · real area data"
+  const datasetCaption = demo ? "Synthetic listings · official borough crime data"
     : `${whole(properties.length)} listings in dataset${Number.isFinite(snapshotDate) ? ` · Updated ${londonSnapshotDate.format(snapshotDate)}` : ""}`;
   const loading = !dataset && !loadError;
 
@@ -304,9 +314,9 @@ export default function Page() {
     <div className="rl-app">
       <header className="rl-topbar">
         <div className="rl-topbar-inner">
-          <a className="rl-wordmark" href="/" aria-label="RentLens home"><span className="rl-logo"><ScanSearch size={21} strokeWidth={2.2} /></span><span>Rent<span>Lens</span></span></a>
+          <a className="rl-wordmark" href={dashboardPath("/")} aria-label="RentLens home"><span className="rl-logo"><ScanSearch size={21} strokeWidth={2.2} /></span><span>Rent<span>Lens</span></span></a>
           <nav className="rl-top-nav" aria-label="Main navigation"><a href="#results" aria-current="page">Explore rentals</a><button type="button" onClick={() => setActiveDialog("methodology")}>How scoring works</button></nav>
-          <button type="button" className="rl-button rl-import-button" onClick={() => setActiveDialog("import")}><Upload size={15} /><span>Import data</span></button>
+          {!staticPreview && <button type="button" className="rl-button rl-import-button" onClick={() => setActiveDialog("import")}><Upload size={15} /><span>Import data</span></button>}
         </div>
       </header>
 
@@ -358,13 +368,13 @@ export default function Page() {
 
       {selected && <RentalDetails key={selected.property.id} rental={selected} preferences={preferences} onClose={() => setSelectedId(null)} demo={demo} enriching={enriching === selectedId} />}
       {activeDialog === "methodology" && <Methodology onClose={() => setActiveDialog(null)} />}
-      <ImportDialog open={activeDialog === "import"} onClose={() => setActiveDialog(null)} onImported={async (message) => {
+      {!staticPreview && <ImportDialog open={activeDialog === "import"} onClose={() => setActiveDialog(null)} onImported={async (message) => {
         if (!await fetchProperties()) throw new Error("Import saved, but the refreshed dataset could not be loaded.");
         setImportMessage(message);
         setActiveDialog((current) => current === "import" ? null : current);
         setSelectedId(null);
         setVisibleCount(pageSize);
-      }} />
+      }} />}
     </div>
   );
 }

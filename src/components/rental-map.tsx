@@ -4,6 +4,7 @@ import L from "leaflet";
 import { LocateFixed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RankedProperty } from "@/lib/types";
+import { dashboardPath } from "./dashboard-config";
 import { scoreBand, whole } from "./presentation";
 
 interface Props {
@@ -74,7 +75,7 @@ export default function RentalMap({ rentals, selectedId, onSelect }: Props) {
       usingFallback = true;
       setFallback(true);
       if (instance.hasLayer(tiles)) instance.removeLayer(tiles);
-      void fetch("/london-boroughs.geojson", { signal: controller.signal }).then(async (response) => {
+      void fetch(dashboardPath("/london-boroughs.geojson"), { signal: controller.signal }).then(async (response) => {
         if (!response.ok) return;
         const boundaries = await response.json();
         if (controller.signal.aborted) return;

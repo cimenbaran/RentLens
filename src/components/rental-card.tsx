@@ -3,6 +3,7 @@
 import { ArrowRight, ArrowUpRight, BedDouble, Building2, MapPin, Ruler, ShieldCheck, TrainFront, TrendingDown, TrendingUp } from "lucide-react";
 import { useState } from "react";
 import type { BudgetType, RankedProperty, RentalProperty } from "@/lib/types";
+import { dashboardPath } from "./dashboard-config";
 import { money, scoreBand, whole } from "./presentation";
 
 function safeLink(value: string | null | undefined) {
@@ -23,7 +24,8 @@ export function RentalPhoto({ property, large = false, demo = false }: { propert
   const photoIndex = [...property.id].reduce((total, char) => ((total * 33) ^ char.charCodeAt(0)) >>> 0, 5381) % 4;
   const synthetic = property.isSynthetic ?? demo;
   return (
-    <div className={`rl-photo${large ? " rl-photo-large" : ""}${synthetic ? ` rl-demo-photo rl-demo-photo-${photoIndex}` : ""}`}>
+    <div className={`rl-photo${large ? " rl-photo-large" : ""}${synthetic ? ` rl-demo-photo rl-demo-photo-${photoIndex}` : ""}`}
+      style={synthetic ? { backgroundImage: `url("${dashboardPath("/demo-homes.png")}")` } : undefined}>
       {synthetic ? <span className="rl-image-label">Illustrative photo</span> : image && failedUrl !== image ? (
         // Rental photos can originate from any permitted import, so Next's static host allowlist cannot be used.
         // eslint-disable-next-line @next/next/no-img-element
