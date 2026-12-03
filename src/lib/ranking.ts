@@ -54,59 +54,163 @@ function propertyGroup(property: RentalProperty) {
   ].join("|");
 }
 
-function median(values: number[]): number {
-  values.sort((a, b) => a - b);
-  const middle = Math.floor(values.length / 2);
-  return values.length % 2 === 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
-}
-
 function district(postcode: string | null) {
   const clean = postcode?.toUpperCase().replace(/\s+/g, "") ?? "";
   return clean.match(/^[A-Z]{1,2}\d[A-Z\d]?(?=\d[A-Z]{2}$|$)/)?.[0] ?? null;
 }
 
-function isNearby(property: RentalProperty, other: RentalProperty): boolean {
-  const outcode = district(property.postcode);
-  if (outcode && outcode === district(other.postcode)) return true;
-  if (property.latitude == null || property.longitude == null || other.latitude == null || other.longitude == null) {
-    return !!property.area && label(property.area) === label(other.area) &&
-      !!property.borough && label(property.borough) === label(other.borough);
+const comparableFields = [
+  "id", "isSynthetic", "rentalType", "propertyType", "bedrooms", "borough", "area", "postcode",
+  "latitude", "longitude", "floorAreaM2", "monthlyRent", "marketRent", "marketBenchmarkSource", "comparableCount",
+] as const;
+
+interface ComparableEntry {
+  property: RentalProperty;
+  revision: Array<RentalProperty[(typeof comparableFields)[number]]>;
+  groupKey: string;
+  outcode: string | null;
+  borough: string;
+  area: string;
+  pricePerSquareMeter: number | null;
+  marketBenchmark?: MarketBenchmark | null;
+}
+
+interface PeerValues {
+  sorted: number[];
+  positions: Map<string, number[]>;
+}
+
+interface ComparableGroup {
+  byRent: ComparableEntry[];
+  byBorough: Map<string, ComparableEntry[]>;
+  spaceValues: PeerValues;
+}
+
+interface ComparableDataset {
+  entries: ComparableEntry[];
+  groups: Map<string, ComparableGroup>;
+}
+
+const comparableDatasets = new WeakMap<RentalProperty[], ComparableDataset>();
+
+function indexPeerValues(entries: ComparableEntry[], getValue: (entry: ComparableEntry) => number | null): PeerValues {
+  const values = entries.flatMap((entry) => {
+    const value = getValue(entry);
+    return value === null ? [] : [{ id: entry.property.id, value }];
+  }).sort((a, b) => a.value - b.value);
+  const positions = new Map<string, number[]>();
+  const sorted = values.map(({ id, value }, index) => {
+    const matches = positions.get(id);
+    if (matches) matches.push(index);
+    else positions.set(id, [index]);
+    return value;
+  });
+  return { sorted, positions };
+}
+
+function peerMedian(values: PeerValues | undefined, excludedId: string): number | null {
+  if (!values) return null;
+  const excluded = values.positions.get(excludedId) ?? [];
+  const count = values.sorted.length - excluded.length;
+  if (count < MIN_FACTOR_COMPARABLES) return null;
+  const valueAt = (position: number) => {
+    for (const index of excluded) {
+      if (index > position) break;
+      position++;
+    }
+    return values.sorted[position];
+  };
+  const middle = Math.floor(count / 2);
+  return count % 2 ? valueAt(middle) : (valueAt(middle - 1) + valueAt(middle)) / 2;
+}
+
+function comparableIndex(properties: RentalProperty[]): ComparableDataset {
+  const cached = comparableDatasets.get(properties);
+  if (cached?.entries.length === properties.length && cached.entries.every((entry, index) =>
+    entry.property === properties[index] && comparableFields.every((field, i) => Object.is(entry.revision[i], entry.property[field])),
+  )) return cached;
+
+  const byGroup = new Map<string, ComparableEntry[]>();
+  const entries = properties.map((property): ComparableEntry => {
+    const entry = {
+      property,
+      revision: comparableFields.map((field) => property[field]),
+      groupKey: propertyGroup(property),
+      outcode: district(property.postcode),
+      borough: label(property.borough),
+      area: label(property.area),
+      pricePerSquareMeter: sqMeterPrice(property),
+    };
+    if (property.rentalType !== "unknown") {
+      const group = byGroup.get(entry.groupKey);
+      if (group) group.push(entry);
+      else byGroup.set(entry.groupKey, [entry]);
+    }
+    return entry;
+  });
+  const groups = new Map<string, ComparableGroup>();
+  for (const [key, group] of byGroup) {
+    // Filtering in rent order lets each local benchmark find its median without sorting again.
+    const byRent = group.sort((a, b) => a.property.monthlyRent - b.property.monthlyRent);
+    const byBorough = new Map<string, ComparableEntry[]>();
+    for (const entry of byRent) {
+      const borough = byBorough.get(entry.borough);
+      if (borough) borough.push(entry);
+      else byBorough.set(entry.borough, [entry]);
+    }
+    groups.set(key, { byRent, byBorough, spaceValues: indexPeerValues(group, (entry) => entry.pricePerSquareMeter) });
   }
+  const dataset = { entries, groups };
+  comparableDatasets.set(properties, dataset);
+  return dataset;
+}
+
+function isNearby(entry: ComparableEntry, other: ComparableEntry): boolean {
+  if (entry.outcode && entry.outcode === other.outcode) return true;
+  const property = entry.property;
+  const peer = other.property;
+  if (property.latitude == null || property.longitude == null || peer.latitude == null || peer.longitude == null) {
+    return !!property.area && entry.area === other.area && !!property.borough && entry.borough === other.borough;
+  }
+  const northKm = (property.latitude - peer.latitude) * 111.2;
+  if (Math.abs(northKm) > NEARBY_KM) return false;
   const radians = Math.PI / 180;
-  const northKm = (property.latitude - other.latitude) * 111.2;
-  const eastKm = (property.longitude - other.longitude) * 111.2 *
-    Math.cos((property.latitude + other.latitude) * radians / 2);
+  const eastKm = (property.longitude - peer.longitude) * 111.2 *
+    Math.cos((property.latitude + peer.latitude) * radians / 2);
   return Math.hypot(northKm, eastKm) <= NEARBY_KM;
 }
 
-function comparableMarket(property: RentalProperty, peers: RentalProperty[]): MarketBenchmark | null {
+function comparableMarket(entry: ComparableEntry, group: ComparableGroup | undefined): MarketBenchmark | null {
+  const property = entry.property;
   // Unknown bedrooms and let types can hide major differences in what the rent covers.
   const type = label(property.propertyType);
-  if (property.rentalType !== "unknown" && property.bedrooms !== null && type && type !== "unknown") {
-    const sameBorough = peers.filter((other) => !!property.borough && label(property.borough) === label(other.borough));
-    const areas: Array<{ kind: "nearby" | "borough"; candidates: RentalProperty[] }> = [
-      { kind: "nearby", candidates: peers.filter((other) => isNearby(property, other)) },
-      { kind: "borough", candidates: sameBorough },
-    ];
+  if (group && property.bedrooms !== null && type && type !== "unknown") {
+    const isPeer = (other: ComparableEntry) => other.property.id !== property.id;
+    const nearby = group.byRent.filter((other) => isPeer(other) && isNearby(entry, other));
+    const borough = property.borough ? (group.byBorough.get(entry.borough) ?? []).filter(isPeer) : [];
     const floor = property.floorAreaM2;
-    const similarArea = (other: RentalProperty) => !!floor && other.floorAreaM2 != null &&
-      Math.abs(other.floorAreaM2 / floor - 1) <= 0.3;
-    const measured = floor ? areas.map(({ kind, candidates }) => ({
-      kind, candidates: candidates.filter(similarArea),
-    })) : [];
-    const compatible = floor ? areas.map(({ kind, candidates }) => ({
-      kind, candidates: candidates.filter((other) => other.floorAreaM2 === null || similarArea(other)),
-    })) : areas;
-    for (const { kind, candidates } of [...measured, ...compatible]) {
-      if (candidates.length >= MIN_COMPARABLES) {
-        const location = kind === "nearby" ? "nearby" : "borough";
+    const similarArea = (other: ComparableEntry) => !!floor && other.property.floorAreaM2 !== null &&
+      Math.abs(other.property.floorAreaM2 / floor - 1) <= 0.3;
+    const compatibleArea = (other: ComparableEntry) => other.property.floorAreaM2 === null || similarArea(other);
+    const areas = [
+      { kind: "nearby", candidates: nearby },
+      { kind: "borough", candidates: borough },
+    ] as const;
+    const filters = floor ? [similarArea, compatibleArea] : [null];
+    for (const filter of filters) {
+      for (const { kind, candidates } of areas) {
+        const matches = filter ? candidates.filter(filter) : candidates;
+        if (matches.length < MIN_COMPARABLES) continue;
+        const middle = Math.floor(matches.length / 2);
+        const middleRent = matches[middle].property.monthlyRent;
+        const rent = matches.length % 2 ? middleRent : (matches[middle - 1].property.monthlyRent + middleRent) / 2;
         return {
-          rent: money(median(candidates.map((other) => other.monthlyRent))),
+          rent: money(rent),
           source: property.isSynthetic
-            ? `Simulated ${location} asking-rent median`
-            : `Median ${location} asking rent in this dataset`,
+            ? `Simulated ${kind} asking-rent median`
+            : `Median ${kind} asking rent in this dataset`,
           kind,
-          count: candidates.length,
+          count: matches.length,
         };
       }
     }
@@ -124,11 +228,8 @@ function comparableMarket(property: RentalProperty, peers: RentalProperty[]): Ma
   return null;
 }
 
-function benchmarkScore(value: number | null, peers: Array<number | null>, sensitivity: number) {
-  if (value === null) return null;
-  const usable = peers.filter((amount): amount is number => amount !== null);
-  if (usable.length < MIN_FACTOR_COMPARABLES) return null;
-  const compare = median(usable);
+function benchmarkScore(value: number | null, compare: number | null, sensitivity: number) {
+  if (value === null || compare === null) return null;
   if (compare === 0) return value === 0 ? 50 : clampScore(50 - value * 0.4);
   return clampScore(50 + (compare - value) / compare * sensitivity);
 }
@@ -241,27 +342,36 @@ function sortRows(a: RankedProperty, b: RankedProperty, sort: SortOrder, hasCove
   }
 }
 
+function propertyCosts(properties: RentalProperty[], preferences: Preferences) {
+  return new Map(properties.map((property) => [property.id, calculateCosts(property, preferences)]));
+}
+
+export function selectCommuteCandidates(properties: RentalProperty[], preferences: Preferences): RentalProperty[] {
+  const costs = propertyCosts(properties, preferences);
+  const filters = { ...preferences, maxCommute: null };
+  const candidates = properties.filter((property) =>
+    matches(property, filters, costs.get(property.id)!.trueMonthlyCost, null),
+  );
+  const basis = compareBasis(candidates);
+  return candidates.filter((property) => meetsMin(comparableSafetyData(property, basis)?.score ?? null, filters.minSafety));
+}
+
 export function rankProperties(
   properties: RentalProperty[],
   preferences: Preferences,
   commutes: Commutes = {},
 ): RankedProperty[] {
-  const groups = new Map<string, RentalProperty[]>();
-  const costs = new Map<string, ReturnType<typeof calculateCosts>>();
-  for (const property of properties) {
-    const key = propertyGroup(property);
-    const group = groups.get(key);
-    if (group) group.push(property);
-    else groups.set(key, [property]);
-    costs.set(property.id, calculateCosts(property, preferences));
-  }
-  const candidates = properties.flatMap((property) => {
+  const { entries, groups } = comparableIndex(properties);
+  const costs = propertyCosts(properties, preferences);
+  const groupCosts = new Map<string, PeerValues>();
+  const candidates = entries.flatMap((entry) => {
+    const property = entry.property;
     const cost = costs.get(property.id)!;
     const commute = Object.hasOwn(commutes, property.id)
       ? commutes[property.id]
       : estimateCommute(property, preferences.destination);
     return matches(property, preferences, cost.trueMonthlyCost, commute.minutes)
-      ? [{ property, cost, commute }] : [];
+      ? [{ entry, property, cost, commute }] : [];
   });
   const rows: RankedProperty[] = [];
   const comparableSafety = compareBasis(candidates.map(({ property }) => property));
@@ -273,25 +383,30 @@ export function rankProperties(
   const hasCoverage = (row: RankedProperty) => row.dataCoverage >= 50 &&
     weightedFactors.filter((factor) => row.scores[factor] !== null).length >= minimumFactors;
 
-  for (const { property, cost, commute } of candidates) {
+  for (const { entry, property, cost, commute } of candidates) {
     const safetyUsed = comparableSafetyData(property, comparableSafety);
     const safetyScore = safetyUsed?.score ?? null;
     if (!meetsMin(safetyScore, preferences.minSafety)) continue;
 
-    const peers = property.rentalType === "unknown" ? [] :
-      (groups.get(propertyGroup(property)) ?? []).filter((other) => other.id !== property.id);
-    const marketBenchmark = comparableMarket(property, peers);
+    const group = groups.get(entry.groupKey);
+    let costValues = groupCosts.get(entry.groupKey);
+    if (!costValues && group) {
+      costValues = indexPeerValues(group.byRent, ({ property: other }) => costs.get(other.id)!.additionalMonthlyCosts);
+      groupCosts.set(entry.groupKey, costValues);
+    }
+    if (entry.marketBenchmark === undefined) entry.marketBenchmark = comparableMarket(entry, group);
+    const marketBenchmark = entry.marketBenchmark ? { ...entry.marketBenchmark } : null;
     const marketDiscountPercent = marketBenchmark
       ? (marketBenchmark.rent - property.monthlyRent) / marketBenchmark.rent * 100 : null;
-    const pricePerSquareMeter = sqMeterPrice(property);
+    const pricePerSquareMeter = entry.pricePerSquareMeter;
     const knownFeatures = new Set(amenities(property).filter((name) => eligibleAmenities.has(name)));
     const amenityCount = knownFeatures.size + Number(property.furnished === true);
     const scores: Scores = {
       marketValue: marketDiscountPercent === null ? null : clampScore(50 + marketDiscountPercent * 1.6),
       commute: commute.minutes === null ? null : clampScore(100 - commute.minutes / commuteLimit * 65),
       safety: safetyScore === null ? null : clampScore(safetyScore),
-      space: benchmarkScore(pricePerSquareMeter, peers.map(sqMeterPrice), 140),
-      additionalCosts: benchmarkScore(cost.additionalMonthlyCosts, peers.map((other) => costs.get(other.id)!.additionalMonthlyCosts), 100),
+      space: benchmarkScore(pricePerSquareMeter, peerMedian(group?.spaceValues, property.id), 140),
+      additionalCosts: benchmarkScore(cost.additionalMonthlyCosts, peerMedian(costValues, property.id), 100),
       amenities: property.amenitiesKnown || amenityCount > 0 ? clampScore(amenityCount * 16) : null,
     };
 

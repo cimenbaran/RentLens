@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, Banknote, Building2, CircleHelp, DoorOpen, FlaskConical, MapPin, ScanSearch, SlidersHorizontal, Upload, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { defaultPreferences, rankProperties } from "@/lib/ranking";
+import { defaultPreferences, rankProperties, selectCommuteCandidates } from "@/lib/ranking";
 import type { Preferences, PropertyDataset, RentalProperty, SortOrder } from "@/lib/types";
 import PreferencePanel from "@/components/preferences";
 import RentalCard from "@/components/rental-card";
@@ -18,6 +18,22 @@ const RentalMap = dynamic(() => import("@/components/rental-map"), {
 
 const emptyProperties: RentalProperty[] = [];
 const pageSize = 10;
+const providerNames = { pmi: "PMI", propertydata: "PropertyData" } as const;
+type ImportSource = "file" | keyof typeof providerNames;
+interface ImportResult {
+  error?: string;
+  count?: number;
+  rejected?: number;
+  duplicates?: number;
+  skippedAreas?: number;
+  status?: "idle" | "running" | "complete" | "failed";
+  requests?: number;
+  rows?: number;
+  remainingCredits?: number;
+}
+const londonSnapshotDate = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
+});
 const sortChoices: [SortOrder, string][] = [["value", "Overall value"], ["cost", "Lowest total cost"], ["safety", "Area safety"], ["commute", "Shortest commute"], ["space", "Largest floor area"]];
 const clearedFilters: Partial<Preferences> = {
   maxRent: null, maxTotal: null, minBedrooms: null, minFloorArea: null,
@@ -59,38 +75,86 @@ function Methodology({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: (message: string) => Promise<void> }) {
+function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: (message: string) => Promise<void> }) {
   const [file, setFile] = useState<File | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<ImportSource | null>(null);
+  const [progress, setProgress] = useState<ImportResult | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!file || loading) return;
-    setLoading(true);
+  useEffect(() => () => requestRef.current?.abort(), []);
+
+  async function importListings(source: ImportSource, request: RequestInit) {
+    if (loading) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setLoading(source);
     setMessage(null);
-    const data = new FormData();
-    data.set("file", file);
+    setProgress(null);
     try {
-      const response = await fetch("/api/ingest", { method: "POST", body: data });
-      const result = await response.json() as { error?: string; count?: number; rejected?: number; duplicates?: number };
-      if (!response.ok) throw new Error(result.error ?? "Unable to import this dataset.");
+      let response = await fetch("/api/ingest", { ...request, method: "POST", signal: controller.signal });
+      let result: ImportResult = await response.json().catch(() => ({}));
+      const startedJob = source === "pmi" && response.status === 202;
+      if (startedJob) {
+        while (result.status === "running") {
+          setProgress(result);
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          if (controller.signal.aborted) return;
+          response = await fetch("/api/ingest?provider=pmi", { cache: "no-store", signal: controller.signal });
+          result = await response.json().catch(() => ({}));
+          if (!response.ok) break;
+        }
+      }
+      if (!response.ok || (startedJob && result.status !== "complete") || result.status === "failed" || typeof result.count !== "number") throw new Error(result.error ?? "Unable to import this dataset.");
       const omitted = (result.rejected ?? 0) + (result.duplicates ?? 0);
-      await onImported(`${result.count ?? 0} rentals imported${omitted ? ` · ${omitted} duplicate or invalid rows skipped` : ""}.`);
+      const action = source === "file" ? "imported" : `loaded from ${providerNames[source]}`;
+      const skipped = result.skippedAreas ? ` · ${result.skippedAreas} areas unavailable` : "";
+      await onImported(`${result.count} rentals ${action}${omitted ? ` · ${omitted} duplicate or invalid rows skipped` : ""}${skipped}.`);
+      setFile(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to import this dataset.");
+      if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : "Unable to import this dataset.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setProgress(null);
+        setLoading(null);
+      }
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file) return;
+    const data = new FormData();
+    data.set("file", file);
+    void importListings("file", { body: data });
+  }
+
+  function closeDialog() {
+    if (loading && loading !== "pmi") return;
+    setFile(null);
+    setMessage(null);
+    onClose();
+  }
+
+  if (!open) return null;
+
   return (
-    <Modal title="Import rental listings" onClose={() => { if (!loading) onClose(); }}>
+    <Modal title="Import rental listings" onClose={closeDialog}>
       <form className="rl-standard-modal-body rl-import-form" onSubmit={submit}>
-        <p>Upload a CSV or JSON export you have permission to use. The import replaces the active listing dataset.</p>
-        <label className="rl-file-field"><span><Upload size={18} /> Listing file</span><input type="file" accept=".csv,.json,text/csv,application/json" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} required /></label>
+        <p>Load rentals from a configured provider or upload a CSV or JSON export you have permission to use. Loading or importing replaces the active listing dataset.</p>
+        {(Object.keys(providerNames) as (keyof typeof providerNames)[]).map((provider) => (
+          <div className="rl-provider-import" key={provider}>
+            <button type="button" className="rl-button" disabled={loading !== null} onClick={() => void importListings(provider, {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "refresh", provider }),
+            })}>{loading === provider ? `Loading ${providerNames[provider]} listings…` : `Load ${providerNames[provider]} listings`}</button>
+            <span className="rl-field-note">Requires a configured {providerNames[provider]} API key.</span>
+          </div>
+        ))}
+        <label className="rl-file-field"><span><Upload size={18} /> Listing file</span><input type="file" accept=".csv,.json,text/csv,application/json" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} disabled={loading !== null} required /></label>
+        {progress && <p className="rl-field-note" role="status">PMI import in progress. {whole(progress.requests ?? 0)} requests · {whole(progress.rows ?? 0)} rows received{typeof progress.remainingCredits === "number" ? ` · ${whole(progress.remainingCredits)} credits remaining` : ""}.</p>}
         {message && <p className="rl-form-error" role="alert">{message}</p>}
-        <div className="rl-modal-actions"><button type="button" className="rl-button" onClick={onClose} disabled={loading}>Cancel</button><button type="submit" className="rl-button rl-button-primary" disabled={!file || loading}>{loading ? "Importing…" : "Import dataset"}</button></div>
+        <div className="rl-modal-actions"><button type="button" className="rl-button" onClick={closeDialog} disabled={loading !== null && loading !== "pmi"}>{loading === "pmi" ? "Keep browsing" : "Cancel"}</button><button type="submit" className="rl-button rl-button-primary" disabled={!file || loading !== null}>{loading === "file" ? "Importing…" : "Import dataset"}</button></div>
       </form>
     </Modal>
   );
@@ -132,7 +196,20 @@ export default function Page() {
     return () => controller.abort();
   }, [fetchProperties]);
 
-  const eligible = useMemo(() => rankProperties(properties, { ...preferences, maxCommute: null, sort: "value" }).map((row) => row.property), [properties, preferences]);
+  const datasetExpiry = dataset?.expiresAt;
+  useEffect(() => {
+    if (!datasetExpiry) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const loaded = await fetchProperties(controller.signal);
+      if (!loaded && !controller.signal.aborted) {
+        setDataset((current) => current?.expiresAt === datasetExpiry ? null : current);
+      }
+    }, Math.max(0, Date.parse(datasetExpiry) - Date.now()));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [datasetExpiry, fetchProperties]);
+
+  const eligible = useMemo(() => selectCommuteCandidates(properties, preferences), [properties, preferences]);
   const journeys = useJourneys(properties, eligible, preferences.destination, dataset?.updatedAt ?? "", visibleCount);
   const ranked = useMemo(() => rankProperties(properties, preferences, journeys.commutes), [properties, preferences, journeys.commutes]);
   const selected = useMemo(() => {
@@ -214,6 +291,13 @@ export default function Page() {
   const bestSaving = Math.max(0, ...ranked.map((row) => row.potentialAnnualRentSaving ?? 0));
   const locations = new Set(ranked.filter((row) => row.property.latitude !== null && row.property.longitude !== null).map((row) => `${row.property.latitude},${row.property.longitude}`)).size;
   const demo = dataMode === "demo";
+  const datasetLabel = demo ? "Demo dataset"
+    : dataset?.provider === "pmi" ? "Live PMI listings"
+      : dataset?.provider === "propertydata" ? "PropertyData sample"
+        : dataMode === "live" ? "Live listings" : "Imported listings";
+  const snapshotDate = dataset?.provider === "pmi" ? Date.parse(dataset.updatedAt) : NaN;
+  const datasetCaption = demo ? "Synthetic listings · real area data"
+    : `${whole(properties.length)} listings in dataset${Number.isFinite(snapshotDate) ? ` · Updated ${londonSnapshotDate.format(snapshotDate)}` : ""}`;
   const loading = !dataset && !loadError;
 
   return (
@@ -229,7 +313,7 @@ export default function Page() {
       <main className="rl-main">
         <div className="rl-intro">
           <div><h1>Explore London rentals<span>.</span></h1><p>Compare the full cost of renting, your commute and value for money.</p></div>
-          {dataMode && <div className="rl-dataset-label"><span className={`rl-mode-pill rl-mode-${dataMode}`}>{demo ? <FlaskConical size={14} /> : <span className="rl-confidence-dot" />}{demo ? "Demo dataset" : dataMode === "live" ? "Live listings" : "Imported listings"}</span><span>{demo ? "Synthetic listings · real area data" : `${whole(properties.length)} listings in dataset`}</span></div>}
+          {dataMode && <div className="rl-dataset-label"><span className={`rl-mode-pill rl-mode-${dataMode}`}>{demo ? <FlaskConical size={14} /> : <span className="rl-confidence-dot" />}{datasetLabel}</span><span>{datasetCaption}</span></div>}
         </div>
         {importMessage && <div className="rl-toast" role="status">{importMessage}<button type="button" onClick={() => setImportMessage(null)} aria-label="Dismiss import status">Dismiss</button></div>}
         <div className="rl-summary-grid" aria-label="Search summary" aria-live="polite">
@@ -274,13 +358,13 @@ export default function Page() {
 
       {selected && <RentalDetails key={selected.property.id} rental={selected} preferences={preferences} onClose={() => setSelectedId(null)} demo={demo} enriching={enriching === selectedId} />}
       {activeDialog === "methodology" && <Methodology onClose={() => setActiveDialog(null)} />}
-      {activeDialog === "import" && <ImportDialog onClose={() => setActiveDialog(null)} onImported={async (message) => {
+      <ImportDialog open={activeDialog === "import"} onClose={() => setActiveDialog(null)} onImported={async (message) => {
         if (!await fetchProperties()) throw new Error("Import saved, but the refreshed dataset could not be loaded.");
         setImportMessage(message);
-        setActiveDialog(null);
+        setActiveDialog((current) => current === "import" ? null : current);
         setSelectedId(null);
         setVisibleCount(pageSize);
-      }} />}
+      }} />
     </div>
   );
 }

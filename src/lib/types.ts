@@ -26,6 +26,16 @@ export interface SafetyData {
   sourceUrl?: string;
 }
 
+export interface PmiListingDetails {
+  portal: string | null;
+  firstSeenAt: string | null;
+  lastCheckedAt: string | null;
+  updatedAt: string | null;
+  reportedFloorArea: string | null;
+  uprn: string | null;
+  priceHistory: Array<{ date: string; type: string; price: number | null; status: string | null }>;
+}
+
 export interface RentalProperty {
   id: string;
   title: string;
@@ -73,12 +83,15 @@ export interface RentalProperty {
   listedAt?: string | null;
   availableAt?: string | null;
   isSynthetic?: boolean;
+  pmi?: PmiListingDetails;
 }
 
 export interface PropertyDataset {
   properties: RentalProperty[];
   mode: DataMode;
   updatedAt: string;
+  provider?: "propertydata" | "pmi";
+  expiresAt?: string;
 }
 
 export interface CommuteOrigin {

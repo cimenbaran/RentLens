@@ -50,13 +50,21 @@ Copy `.env.example` to `.env.local` for optional integrations.
 | Setting | Purpose |
 | --- | --- |
 | `APIFY_API_TOKEN`, `APIFY_DATASET_ID` | Refresh from an existing Apify dataset you are authorized to use. |
+| `PMI_API_KEY` | Load live Greater London rentals from Property Market Intel. |
+| `PMI_MAX_CREDITS` | Cap each PMI refresh at 1–100 listing requests, default 100. RentLens also checks the remaining account balance. |
+| `PROPERTYDATA_API_KEY` | Load a sample of current asking-rent listings through PropertyData's `/rents` API. |
+| `PROPERTYDATA_POSTCODES` | Optional override of the default sample using up to 10 comma-separated full London postcodes. |
 | `CRYSTALROOF_API_KEY` | Server-side crime and address-level council tax. The `DEMO` key has limited W6 0 coverage. |
 | `CRYSTALROOF_MAX_CREDITS` | RentLens budget for Crystal Roof requests, default 100. |
 | `TFL_APP_KEY` | TfL Journey Planner and station lookup. |
 | `RENTLENS_LISTINGS_FILE` | Optional path for the persisted listing dataset. |
 | `NOMINATIM_BASE_URL` | Optional override for geocoding explicitly submitted destinations. |
 
-No authorized rental feed or credentials were supplied. The built-in demo is the default until a dataset is imported. RentLens can refresh a configured Apify dataset without launching a scraping actor. To refresh, send `{"action":"refresh"}` as JSON to `POST /api/ingest`.
+The built-in demo is the default until listings are loaded. With a PropertyData key configured, restart RentLens and choose **Import data → Load PropertyData listings**. RentLens samples up to 25 rows per postcode area, converts weekly asking rents to monthly rent, and retains the provider's original advert forwarding links when supplied. The snapshot stays in memory for up to 24 hours or until a restart. The provider offers a 14-day trial for development and testing. The trial requires a card and rolls into a paid plan unless cancelled. [PropertyData rental API](https://propertydata.co.uk/api/documentation/rents) · [API licence](https://propertydata.co.uk/api/documentation/licensing) · [Trial terms](https://propertydata.co.uk/terms)
+
+With `PMI_API_KEY` set in `.env.local`, restart RentLens and choose **Import data → Load PMI listings**. A refresh runs in the background and shows progress. It samples recent listings across London, requests up to 50 rows per page and filters coordinates against the borough boundaries. The refreshed snapshot is saved locally. PMI supplies monthly rents, listing links, coordinates, and provider observation dates where available. Floor area only affects rankings when its unit is known. Missing fields remain unavailable. [PMI listings API](https://www.propertymarketintel.com/api-docs/reference/listings)
+
+RentLens can also refresh an authorized Apify dataset. Send `{"action":"refresh"}` as JSON to `POST /api/ingest` for Apify, or `{"action":"refresh","provider":"propertydata"}` for PropertyData.
 
 ## Methods and data
 
@@ -72,6 +80,7 @@ No authorized rental feed or credentials were supplied. The built-in demo is the
 | --- | --- |
 | `GET /api/properties` | Current dataset, demo/live/import mode and update timestamp. |
 | `POST /api/ingest` | CSV, JSON or multipart listing import, or authorized dataset refresh. |
+| `GET /api/ingest?provider=pmi` | Status of a PMI refresh started with `{"action":"refresh","provider":"pmi"}`. |
 | `POST /api/enrich` | Server-side geolocation and safety with optional exact council tax. |
 | `POST /api/commute` | Destination and a batch of property origins. |
 | `POST /api/rank` | Full or partial preferences. |

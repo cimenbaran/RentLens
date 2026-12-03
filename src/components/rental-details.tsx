@@ -60,7 +60,7 @@ export default function RentalDetails({ rental, preferences, onClose, demo, enri
   enriching: boolean;
 }) {
   const { property, commute, marketBenchmark, scores } = rental;
-  const { safety } = property;
+  const { pmi, safety } = property;
   const rankingSafety = rental.safetyUsed && (rental.safetyUsed.source !== safety.source || rental.safetyUsed.granularity !== safety.granularity || rental.safetyUsed.score !== safety.score) ? rental.safetyUsed : null;
   const location = [...new Set([property.area, property.borough, property.postcode].filter(Boolean))].join(", ");
   const listing = safeLink(property.listingUrl);
@@ -78,7 +78,7 @@ export default function RentalDetails({ rental, preferences, onClose, demo, enri
           </div>
           <ValueScore score={rental.finalScore} />
         </div>
-        {property.description && <p className="rl-detail-description">{property.description}</p>}
+        {property.description && !pmi && <p className="rl-detail-description">{property.description}</p>}
         <DetailSection icon={<CircleHelp size={18} />} title="Why it ranks here">
           {rental.explanations.length ? <ul className="rl-explanations">{rental.explanations.map((text, index) => <li key={index}>{text}</li>)}</ul> : <p className="rl-field-note">More data is needed for a recommendation.</p>}
           <div className="rl-data-indicators"><span>{whole(rental.dataConfidence)}% data confidence</span><span>{whole(rental.dataCoverage)}% weighted data coverage</span></div>
@@ -159,6 +159,12 @@ export default function RentalDetails({ rental, preferences, onClose, demo, enri
             <Info label="EPC rating">{property.epcRating ?? "Unavailable"}</Info>
             <Info label="Heating type">{property.heatingType ? titleCase(property.heatingType) : "Unavailable"}</Info>
             <Info label="Listing source">{property.source}</Info>
+            {pmi?.portal && <Info label="Original portal">{pmi.portal}</Info>}
+            {pmi?.uprn && <Info label="UPRN">{pmi.uprn}</Info>}
+            {pmi?.reportedFloorArea && <Info label="Floor area as reported by PMI">{pmi.reportedFloorArea}</Info>}
+            {pmi?.firstSeenAt && <Info label="First seen by PMI">{pmi.firstSeenAt.slice(0, 10)}</Info>}
+            {pmi?.lastCheckedAt && <Info label="Last checked by PMI">{pmi.lastCheckedAt.slice(0, 10)}</Info>}
+            {pmi?.updatedAt && <Info label="PMI last updated">{pmi.updatedAt.slice(0, 10)}</Info>}
             {property.listedAt && <Info label="Listed">{property.listedAt}</Info>}
             {property.availableAt && <Info label="Availability date">{property.availableAt}</Info>}
             <Info label="Dataset retrieved">{property.fetchedAt?.slice(0, 10) || "Unavailable"}</Info>
@@ -168,6 +174,14 @@ export default function RentalDetails({ rental, preferences, onClose, demo, enri
           </div>
           {listing && <a href={listing} target="_blank" rel="noreferrer" className="rl-button rl-button-primary">Open original listing <ArrowUpRight size={16} /></a>}
         </DetailSection>
+        {pmi && pmi.priceHistory.length > 0 && <DetailSection icon={<ChartNoAxesCombined size={18} />} title="Listing events observed by PMI">
+          <dl className="rl-methodology-factors">
+            {pmi.priceHistory.map((event, index) => <div key={`${event.date}-${event.type}-${index}`}>
+              <dt><time dateTime={event.date}>{event.date.slice(0, 10)}</time></dt>
+              <dd>{titleCase(event.type)}{event.price === null ? "" : ` · ${money(event.price)}`}{event.status ? ` · ${titleCase(event.status)}` : ""}</dd>
+            </div>)}
+          </dl>
+        </DetailSection>}
       </div>
     </Modal>
   );

@@ -4,6 +4,10 @@ import { dirname, join } from "node:path";
 import { getDemoListings, unknownBills, unknownSafety } from "./demo-listings";
 import { londonBorough } from "./london-boroughs";
 import { lookupPostcode, normalizePostcode } from "./providers/postcodes";
+import { fetchPropertyDataListings, PropertyDataError } from "./providers/propertydata";
+import { fetchLondonPmiPages, PmiError } from "./providers/pmi";
+import type { PmiRecord } from "./providers/pmi";
+import { normalizePmiListing } from "./providers/pmi-listing";
 import type { GeocodedPostcode } from "./providers/postcodes";
 import type { DataMode, IncludedBills, PropertyDataset, RentalProperty, RentalType } from "./types";
 
@@ -17,6 +21,48 @@ export class ListingImportError extends Error {
   constructor(message: string, readonly status = 400) {
     super(message);
   }
+}
+
+type ImportSummary = {
+  count: number;
+  imported: number;
+  rejected: number;
+  duplicates: number;
+  mode: ImportMode;
+  updatedAt: string;
+};
+
+type PropertyDataRefresh = ImportSummary & { skippedAreas: number };
+type PmiJobStatus = {
+  status: "running" | "complete" | "failed";
+  requests: number;
+  rows: number;
+  count?: number;
+  remainingCredits?: number;
+  error?: string;
+};
+const listingCache = globalThis as typeof globalThis & {
+  rentLensListings?: {
+    previousWrite: Promise<unknown>;
+    propertyData?: { dataset: PropertyDataset; expiresAt: number; timer: ReturnType<typeof setTimeout> };
+    propertyDataRefresh?: Promise<PropertyDataRefresh>;
+    lastPropertyDataRequest?: number;
+    pmiJob?: PmiJobStatus;
+  };
+};
+
+const state = listingCache.rentLensListings ??= { previousWrite: Promise.resolve() };
+const propertyDataLifetime = 24 * 60 * 60 * 1_000;
+
+function clearPropertyData() {
+  clearTimeout(state.propertyData?.timer);
+  delete state.propertyData;
+}
+
+function scheduleListingUpdate<T>(update: () => Promise<T>): Promise<T> {
+  const operation = state.previousWrite.then(update);
+  state.previousWrite = operation.catch(() => undefined);
+  return operation;
 }
 
 function listingsFile(): string {
@@ -391,6 +437,10 @@ async function readStored(): Promise<PropertyDataset | null> {
 }
 
 export async function getListings(): Promise<PropertyDataset> {
+  if (state.propertyData) {
+    if (state.propertyData.expiresAt > Date.now()) return state.propertyData.dataset;
+    clearPropertyData();
+  }
   return await readStored().catch(() => null) ?? getDemoListings();
 }
 
@@ -436,42 +486,151 @@ async function initializePostcodes(properties: RentalProperty[]): Promise<Rental
   });
 }
 
-let previousWrite: Promise<unknown> = Promise.resolve();
+async function prepareListings(rows: unknown[], fetchedAt: string, source: string) {
+  const valid = rows.map((row) => normalizeProperty(row, fetchedAt, source))
+    .filter((property): property is RentalProperty => property !== null);
+  const fresh = deduplicate(await initializePostcodes(deduplicate(valid)));
+  if (!fresh.length) throw new ListingImportError("No valid rentals found. Include a positive monthlyRent or weeklyRent for each available rental.", 422);
+  return { fresh, rejected: rows.length - valid.length, duplicates: valid.length - fresh.length };
+}
+
+async function writeDataset(dataset: PropertyDataset) {
+  const target = listingsFile();
+  await mkdir(dirname(target), { recursive: true });
+  const temporary = target + "." + randomUUID() + ".tmp";
+  try {
+    await writeFile(temporary, JSON.stringify(dataset), { mode: 0o600 });
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  clearPropertyData();
+}
 
 export function saveImportedListings(rows: unknown[], mode: ImportMode = "imported", append = false) {
   if (rows.length > MAX_IMPORT_ROWS) throw new ListingImportError(`Import up to ${MAX_IMPORT_ROWS.toLocaleString("en-GB")} listings at a time.`, 413);
-  const operation = previousWrite.then(async () => {
+  return scheduleListingUpdate(async () => {
     const now = new Date().toISOString();
-    const valid = rows.map((row) => normalizeProperty(row, now, mode === "live" ? "Apify dataset" : "Listing import"))
-      .filter((property): property is RentalProperty => property !== null);
-    const fresh = deduplicate(await initializePostcodes(deduplicate(valid)));
-    if (!fresh.length) throw new ListingImportError("No valid rentals found. Include a positive monthlyRent or weeklyRent for each available rental.", 422);
+    const { fresh, rejected, duplicates } = await prepareListings(rows, now, mode === "live" ? "Apify dataset" : "Listing import");
 
     const prior = append ? await readStored() : null;
     const properties = prior ? deduplicate([...fresh, ...prior.properties]) : fresh;
     const updatedMode = mode === "live" && (!prior || prior.mode === "live") ? "live" : "imported";
     const dataset: PropertyDataset = { properties, mode: updatedMode, updatedAt: now };
-    const target = listingsFile();
-    await mkdir(dirname(target), { recursive: true });
-    const temporary = `${target}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporary, JSON.stringify(dataset), { mode: 0o600 });
-      await rename(temporary, target);
-    } finally {
-      await rm(temporary, { force: true });
-    }
+    await writeDataset(dataset);
 
     return {
       count: properties.length,
       imported: fresh.length,
-      rejected: rows.length - valid.length,
-      duplicates: valid.length - fresh.length,
+      rejected,
+      duplicates,
       mode: updatedMode,
       updatedAt: now,
     };
   });
-  previousWrite = operation.catch(() => undefined);
-  return operation;
+}
+
+export function savePmiListings(rows: PmiRecord[], updatedAt = new Date().toISOString()) {
+  return scheduleListingUpdate(async () => {
+    const valid = rows.flatMap((row) => {
+      const listing = normalizePmiListing(row);
+      if (!listing) return [];
+      const property = normalizeProperty(listing.fields, updatedAt, "Property Market Intel");
+      return property ? [{ ...property, pmi: listing.details }] : [];
+    });
+    const properties = deduplicate(valid);
+    if (!properties.length) throw new ListingImportError("PMI returned no usable active Greater London rentals.", 422);
+    await writeDataset({ properties, mode: "live", provider: "pmi", updatedAt });
+    return {
+      count: properties.length,
+      imported: properties.length,
+      rejected: rows.length - valid.length,
+      duplicates: valid.length - properties.length,
+      mode: "live" as const,
+      updatedAt,
+    };
+  });
+}
+
+export function getPmiRefreshStatus() {
+  return state.pmiJob ?? { status: "idle" as const, requests: 0, rows: 0 };
+}
+
+export function startPmiRefresh() {
+  if (state.pmiJob?.status === "running") return state.pmiJob;
+  if (!process.env.PMI_API_KEY?.trim()) {
+    throw new ListingImportError("Set PMI_API_KEY in .env.local and restart RentLens to load PMI listings.", 409);
+  }
+
+  const job: PmiJobStatus = { status: "running", requests: 0, rows: 0 };
+  state.pmiJob = job;
+  const rows: PmiRecord[] = [];
+
+  void (async () => {
+    let issue: string | undefined;
+    try {
+      const summary = await fetchLondonPmiPages((page, progress) => {
+        rows.push(...page.listings);
+        job.requests = progress.requests;
+        job.rows = progress.rows;
+        job.remainingCredits = progress.remainingCredits;
+      });
+      job.remainingCredits = summary.remainingCredits;
+    } catch (error) {
+      issue = error instanceof PmiError ? error.message : "The PMI refresh could not finish.";
+    }
+    try {
+      if (issue && !rows.length) throw new ListingImportError(issue);
+      const result = await savePmiListings(rows);
+      Object.assign(job, { status: "complete", count: result.count, error: issue });
+    } catch (error) {
+      Object.assign(job, {
+        status: "failed",
+        error: error instanceof ListingImportError ? error.message : "RentLens could not save the PMI listing snapshot.",
+      });
+    }
+  })();
+
+  return job;
+}
+
+export function refreshPropertyDataListings(): Promise<PropertyDataRefresh> {
+  if (state.propertyDataRefresh) return state.propertyDataRefresh;
+  const refresh = scheduleListingUpdate(async (): Promise<PropertyDataRefresh> => {
+    if (process.env.PROPERTYDATA_API_KEY?.trim() && state.lastPropertyDataRequest !== undefined &&
+      Date.now() - state.lastPropertyDataRequest < 30_000) {
+      throw new ListingImportError("Wait 30 seconds between PropertyData refreshes.", 429);
+    }
+
+    let response: Awaited<ReturnType<typeof fetchPropertyDataListings>>;
+    try {
+      if (process.env.PROPERTYDATA_API_KEY?.trim()) state.lastPropertyDataRequest = Date.now();
+      response = await fetchPropertyDataListings();
+    } catch (error) {
+      if (error instanceof PropertyDataError) throw new ListingImportError(error.message, error.status);
+      throw error;
+    }
+
+    const updatedAt = new Date().toISOString();
+    const { fresh, rejected, duplicates } = await prepareListings(response.rows, updatedAt, "PropertyData");
+    const expiresAt = Date.now() + propertyDataLifetime;
+    const dataset: PropertyDataset = {
+      properties: fresh, mode: "live", provider: "propertydata", updatedAt,
+      expiresAt: new Date(expiresAt).toISOString(),
+    };
+
+    clearPropertyData();
+    const timer = setTimeout(clearPropertyData, propertyDataLifetime);
+    timer.unref();
+    state.propertyData = { dataset, expiresAt, timer };
+
+    return {
+      count: fresh.length, imported: fresh.length, rejected, duplicates, mode: "live", updatedAt,
+      skippedAreas: response.skippedAreas,
+    };
+  });
+  state.propertyDataRefresh = refresh.finally(() => { delete state.propertyDataRefresh; });
+  return state.propertyDataRefresh;
 }
 
 export async function refreshApifyListings() {

@@ -1,14 +1,24 @@
 import {
   extractRows,
+  getPmiRefreshStatus,
   ListingImportError,
   MAX_IMPORT_BYTES,
   parseCsv,
   refreshApifyListings,
+  refreshPropertyDataListings,
   saveImportedListings,
+  startPmiRefresh,
 } from "../../../lib/listings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export function GET(request: Request) {
+  if (new URL(request.url).searchParams.get("provider") === "pmi") {
+    return Response.json(getPmiRefreshStatus(), { headers: { "Cache-Control": "no-store" } });
+  }
+  return Response.json({ error: "Choose a supported provider." }, { status: 400 });
+}
 
 const sizeMessage = "Upload a CSV or JSON file smaller than 8 MB.";
 
@@ -85,7 +95,14 @@ export async function POST(request: Request) {
     if (contentType.includes("application/json") || /^[\s\uFEFF]*[\[{]/.test(text)) {
       const body = parseJson(text);
       const options = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
-      if (options.action === "refresh" || options.refresh === true) return Response.json(await refreshApifyListings());
+      if (options.action === "refresh" || options.refresh === true) {
+        if (options.provider === "pmi") return Response.json(startPmiRefresh(), { status: 202 });
+        if (options.provider === "propertydata") return Response.json(await refreshPropertyDataListings());
+        if (options.provider !== undefined && options.provider !== "apify") {
+          throw new ListingImportError("Choose pmi, propertydata or apify as the listing provider.");
+        }
+        return Response.json(await refreshApifyListings());
+      }
       return Response.json(await saveImportedListings(extractRows(body), "imported", options.mode === "append"));
     }
 

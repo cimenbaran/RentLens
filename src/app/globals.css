@@ -281,6 +281,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .rl-file-field > span { display: flex; align-items: center; gap: 5px; margin-bottom: 7px; color: var(--green); font-size: 12px; font-weight: 720; }
 .rl-file-field input { width: 100%; color: var(--muted); font-size: 12px; }
 .rl-file-field input::file-selector-button { padding: 4px 7px; margin-right: 7px; border: 1px solid var(--line); border-radius: 5px; background: #fff; color: var(--green); cursor: pointer; }
+.rl-provider-import { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin-bottom: 12px; }
 .rl-modal-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 13px; }
 .rl-import-form .rl-form-error { margin: 7px 0; color: #8c272b; }
 
