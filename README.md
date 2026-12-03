@@ -1,6 +1,14 @@
 # RentLens
 
-RentLens compares London rentals by estimated housing cost, commute, recorded crime, space and asking rent. It runs locally with Next.js and stores imported listings and provider caches as JSON.
+**Find London rentals that fit your real monthly budget.** RentLens estimates bills and council tax, then compares homes on total cost, commute, recorded crime, space and asking rent.
+
+## See it in action
+
+1. Start with a £1,800 all-in budget and a 45-minute commute to UCL.
+2. Open a ranked home to see its rent, estimated bills, score and source data.
+3. Change council tax status or your commute destination and watch the shortlist update on the map.
+
+The GitHub Pages preview uses labeled fictional listings, public borough data and estimates for preset destinations. The local Next.js app also supports file imports and live provider connections. [Open the RentLens preview](https://cimenbaran.github.io/RentLens/)
 
 ## Run locally
 
