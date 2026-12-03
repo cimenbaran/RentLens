@@ -3,7 +3,7 @@
 import { ArrowRight, ArrowUpRight, BedDouble, Building2, MapPin, Ruler, ShieldCheck, TrainFront, TrendingDown, TrendingUp } from "lucide-react";
 import { useState } from "react";
 import type { BudgetType, RankedProperty, RentalProperty } from "@/lib/types";
-import { dashboardPath } from "./dashboard-config";
+import { dashboardPath, publicSnapshot } from "./dashboard-config";
 import { money, scoreBand, whole } from "./presentation";
 
 function safeLink(value: string | null | undefined) {
@@ -83,7 +83,7 @@ export default function RentalCard({ rental, onOpen, budgetType, demo }: {
             <span><Ruler size={14} />{property.floorAreaM2 === null ? "Area unknown" : `${whole(property.floorAreaM2)} m²`}</span>
           </div>
           <div className="rl-card-costs">
-            <div className={budgetType === "rent" ? "rl-primary-price" : ""}><strong>{money(property.monthlyRent)}</strong><span>Rent / mo</span></div>
+            <div className={budgetType === "rent" ? "rl-primary-price" : ""}><strong>{money(property.monthlyRent)}</strong><span>{publicSnapshot ? "Snapshot rent / mo" : "Rent / mo"}</span></div>
             <div className={budgetType === "total" ? "rl-primary-price" : ""}><strong>{money(trueMonthlyCost)}</strong><span>All-in est. / mo</span></div>
           </div>
         </div>

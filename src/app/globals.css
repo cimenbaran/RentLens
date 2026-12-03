@@ -76,6 +76,10 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .rl-dataset-label { display: grid; justify-items: end; gap: 6px; flex: none; color: var(--muted); font-size: 11px; padding-bottom: 1px; }
 .rl-mode-pill { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 4px 9px; border-radius: 999px; background: #e8efe7; color: var(--green-dark); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .rl-mode-demo { background: #f1ecd9; color: #69501e; }
+.rl-snapshot-provenance { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px 15px; padding: 10px 13px; margin: 0 0 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.rl-snapshot-provenance > div { flex: 1 1 300px; min-width: 0; }
+.rl-snapshot-provenance p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.rl-snapshot-provenance .rl-snapshot-attribution { margin-bottom: 2px; color: var(--ink); font-size: 12px; font-weight: 650; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rl-toast { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--green-dark); padding: 10px 13px; margin-bottom: 15px; border: 1px solid #b9d1be; border-radius: 9px; background: var(--green-wash); }
 .rl-toast button { font-size: 12px; font-weight: 650; text-decoration: underline; }
 .rl-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }

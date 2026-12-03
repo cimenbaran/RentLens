@@ -1,13 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, Banknote, Building2, CircleHelp, DoorOpen, FlaskConical, MapPin, ScanSearch, SlidersHorizontal, Upload, Wallet } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, Banknote, Building2, CircleHelp, DoorOpen, Download, FlaskConical, MapPin, ScanSearch, SlidersHorizontal, Upload, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { withBoroughSafety } from "@/lib/borough-safety";
 import { getDemoListings } from "@/lib/demo-listings";
 import { defaultPreferences, rankProperties, selectCommuteCandidates } from "@/lib/ranking";
 import type { Preferences, PropertyDataset, RentalProperty, SortOrder } from "@/lib/types";
-import { dashboardPath, staticPreview } from "@/components/dashboard-config";
+import { dashboardPath, publicSnapshot, publicSnapshotPath, staticPreview } from "@/components/dashboard-config";
 import PreferencePanel from "@/components/preferences";
 import RentalCard from "@/components/rental-card";
 import RentalDetails, { Modal } from "@/components/rental-details";
@@ -43,6 +43,11 @@ const clearedFilters: Partial<Preferences> = {
   propertyType: "any", rentalType: "any", boroughs: [], maxCommute: null, minSafety: null,
   furnished: "any", billsIncluded: "any", requiredAmenities: [],
 };
+const initialPreferences = publicSnapshot ? { ...defaultPreferences, ...clearedFilters } : defaultPreferences;
+
+function displayArchivedListing(property: RentalProperty): RentalProperty {
+  return withBoroughSafety({ ...property, source: "Archived listing snapshot" });
+}
 
 function firstEnrichmentIds(properties: RentalProperty[]) {
   const locations = new Set<string>();
@@ -72,7 +77,7 @@ function Methodology({ onClose }: { onClose: () => void }) {
         </dl>
         <p>Confidence reflects how much data is present and how reliable its sources are. Low-coverage results fall below adequately covered results when sorting by value.</p>
         <p>All-in costs combine rent and estimated household bills under your selected council tax status. Crime scores use reported incidents and cannot guarantee personal safety. Annual savings compare advertised rent with the available benchmark.</p>
-        <p>Demo prices and listings are synthetic. Photos are illustrative and map markers show approximate areas.</p>
+        {publicSnapshot ? <p>Advertised rents and listing information were captured in a dated snapshot. RentLens calculates the rankings, all-in costs, comparison benchmarks and distance-based commute estimates.</p> : <p>Demo prices and listings are synthetic. Photos are illustrative and map markers show approximate areas.</p>}
       </div>
     </Modal>
   );
@@ -165,13 +170,14 @@ function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: (
 
 export default function Page() {
   const [dataset, setDataset] = useState<PropertyDataset | null>(() => {
-    if (!staticPreview) return null;
+    if (!staticPreview || publicSnapshot) return null;
     const demo = getDemoListings();
     return { ...demo, properties: demo.properties.map(withBoroughSafety) };
   });
+  const [attribution, setAttribution] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
-  const [destinationDraft, setDestinationDraft] = useState(defaultPreferences.destination);
+  const [preferences, setPreferences] = useState<Preferences>(initialPreferences);
+  const [destinationDraft, setDestinationDraft] = useState(initialPreferences.destination);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const [activeDialog, setActiveDialog] = useState<"methodology" | "import" | null>(null);
@@ -183,13 +189,27 @@ export default function Page() {
   const properties = dataset?.properties ?? emptyProperties;
 
   const fetchProperties = useCallback(async (signal?: AbortSignal) => {
-    if (staticPreview) return false;
+    if (staticPreview && !publicSnapshot) return false;
     try {
-      const response = await fetch("/api/properties", { cache: "no-store", signal });
+      const response = await fetch(publicSnapshot ? publicSnapshotPath : "/api/properties", { cache: "no-store", signal });
       if (!response.ok) throw new Error("Unable to load the rental dataset.");
-      const next = await response.json() as PropertyDataset;
-      if (!Array.isArray(next.properties)) throw new Error("The rental dataset could not be read.");
-      setDataset(next);
+      if (publicSnapshot) {
+        const bundle = await response.json() as { attribution?: unknown; snapshot?: unknown };
+        if (typeof bundle.attribution !== "string" || !bundle.attribution.trim() || typeof bundle.snapshot !== "string") {
+          throw new Error("The attributed listing snapshot could not be read.");
+        }
+        const archive = JSON.parse(bundle.snapshot) as PropertyDataset;
+        if (!archive || !Array.isArray(archive.properties) || !Number.isFinite(Date.parse(archive.updatedAt))) {
+          throw new Error("The listing snapshot is missing listing records or a capture date.");
+        }
+        const properties = archive.properties.map(displayArchivedListing);
+        setAttribution(bundle.attribution);
+        setDataset({ mode: "imported", updatedAt: archive.updatedAt, properties });
+      } else {
+        const next = await response.json() as PropertyDataset;
+        if (!Array.isArray(next.properties)) throw new Error("The rental dataset could not be read.");
+        setDataset(next);
+      }
       setLoadError(null);
       return true;
     } catch (error) {
@@ -199,7 +219,7 @@ export default function Page() {
   }, []);
 
   useEffect(() => {
-    if (staticPreview) return;
+    if (staticPreview && !publicSnapshot) return;
     const controller = new AbortController();
     void fetchProperties(controller.signal);
     return () => controller.abort();
@@ -277,8 +297,8 @@ export default function Page() {
   }
 
   function reset() {
-    setPreferences(defaultPreferences);
-    setDestinationDraft(defaultPreferences.destination);
+    setPreferences(initialPreferences);
+    setDestinationDraft(initialPreferences.destination);
     setVisibleCount(pageSize);
   }
 
@@ -286,11 +306,11 @@ export default function Page() {
     setSelectedId(id);
     if (fromMap) {
       const index = ranked.findIndex((row) => row.property.id === id);
-      if (index >= visibleCount) setVisibleCount(Math.ceil((index + 1) / pageSize) * pageSize);
-      requestAnimationFrame(() => document.getElementById(`rental-${id}`)?.scrollIntoView({ block: "nearest" }));
+      if (!publicSnapshot && index >= visibleCount) setVisibleCount(Math.ceil((index + 1) / pageSize) * pageSize);
+      if (!publicSnapshot || index < visibleCount) requestAnimationFrame(() => document.getElementById(`rental-${id}`)?.scrollIntoView({ block: "nearest" }));
     }
     const property = properties.find((row) => row.id === id);
-    if (datasetVersion && dataMode !== "demo" && property && !property.isSynthetic) {
+    if (!staticPreview && datasetVersion && dataMode !== "demo" && property && !property.isSynthetic) {
       setEnriching(id);
       void enrich(id, datasetVersion, Boolean(property.address)).finally(() => setEnriching((prior) => prior === id ? null : prior));
     }
@@ -301,12 +321,14 @@ export default function Page() {
   const bestSaving = Math.max(0, ...ranked.map((row) => row.potentialAnnualRentSaving ?? 0));
   const locations = new Set(ranked.filter((row) => row.property.latitude !== null && row.property.longitude !== null).map((row) => `${row.property.latitude},${row.property.longitude}`)).size;
   const demo = dataMode === "demo";
-  const datasetLabel = staticPreview ? "Public demo" : demo ? "Demo dataset"
+  const datasetLabel = publicSnapshot ? "Archived rental snapshot" : staticPreview ? "Public demo" : demo ? "Demo dataset"
     : dataset?.provider === "pmi" ? "Live PMI listings"
       : dataset?.provider === "propertydata" ? "PropertyData sample"
         : dataMode === "live" ? "Live listings" : "Imported listings";
-  const snapshotDate = dataset?.provider === "pmi" ? Date.parse(dataset.updatedAt) : NaN;
-  const datasetCaption = demo ? "Synthetic listings · official borough crime data"
+  const snapshotDate = dataset && (publicSnapshot || dataset.provider === "pmi") ? Date.parse(dataset.updatedAt) : NaN;
+  const datasetCaption = publicSnapshot
+    ? (Number.isFinite(snapshotDate) ? `${whole(properties.length)} listings · Captured ${londonSnapshotDate.format(snapshotDate)}` : "Dated listing data")
+    : demo ? "Synthetic listings · official borough crime data"
     : `${whole(properties.length)} listings in dataset${Number.isFinite(snapshotDate) ? ` · Updated ${londonSnapshotDate.format(snapshotDate)}` : ""}`;
   const loading = !dataset && !loadError;
 
@@ -323,12 +345,16 @@ export default function Page() {
       <main className="rl-main">
         <div className="rl-intro">
           <div><h1>Explore London rentals<span>.</span></h1><p>Compare the full cost of renting, your commute and value for money.</p></div>
-          {dataMode && <div className="rl-dataset-label"><span className={`rl-mode-pill rl-mode-${dataMode}`}>{demo ? <FlaskConical size={14} /> : <span className="rl-confidence-dot" />}{datasetLabel}</span><span>{datasetCaption}</span></div>}
+          {(dataMode || publicSnapshot) && <div className="rl-dataset-label"><span className={`rl-mode-pill rl-mode-${dataMode ?? "imported"}`}>{demo ? <FlaskConical size={14} /> : <span className="rl-confidence-dot" />}{datasetLabel}</span><span>{datasetCaption}</span></div>}
         </div>
+        {publicSnapshot && attribution && <section className="rl-snapshot-provenance" aria-label="Listing snapshot attribution">
+          <div><p className="rl-snapshot-attribution">{attribution}</p><p>RentLens calculates the rankings, cost estimates and commutes. Listing availability may have changed since capture.</p></div>
+          <a className="rl-button" href={publicSnapshotPath} download><Download size={15} />Download complete snapshot</a>
+        </section>}
         {importMessage && <div className="rl-toast" role="status">{importMessage}<button type="button" onClick={() => setImportMessage(null)} aria-label="Dismiss import status">Dismiss</button></div>}
         <div className="rl-summary-grid" aria-label="Search summary" aria-live="polite">
           <Summary icon={<Building2 size={20} />} title="Matching rentals" value={loading ? "—" : whole(ranked.length)} caption={`Across ${whole(locations)} mapped ${locations === 1 ? "location" : "locations"}`} />
-          <Summary icon={<Banknote size={20} />} title="Average market rent" value={money(averageMarket)} caption={demo ? "Monthly benchmark · demo listings" : "Monthly benchmark for matching rentals"} />
+          <Summary icon={<Banknote size={20} />} title={publicSnapshot ? "Average RentLens benchmark" : "Average market rent"} value={money(averageMarket)} caption={demo ? "Monthly benchmark · demo listings" : "Monthly benchmark for matching rentals"} />
           <Summary icon={<Wallet size={20} />} title="Top potential saving" value={bestSaving > 0 ? money(bestSaving) : "—"} caption="Estimated annual difference from benchmark" />
         </div>
 

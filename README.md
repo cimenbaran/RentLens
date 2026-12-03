@@ -8,7 +8,7 @@
 2. Open a ranked home to see its rent, estimated bills, score and source data.
 3. Change council tax status or your commute destination and watch the shortlist update on the map.
 
-The GitHub Pages preview uses labeled fictional listings, public borough data and estimates for preset destinations. The local Next.js app also supports file imports and live provider connections. [Open the RentLens preview](https://cimenbaran.github.io/RentLens/)
+The GitHub Pages site displays an attributed snapshot of 4,040 London rentals from 3 December 2026. RentLens calculates the rankings, housing costs and preset commute estimates from that snapshot and public borough data. The local Next.js app also supports file imports and live provider connections. [Open RentLens](https://cimenbaran.github.io/RentLens/)
 
 ## Run locally
 
@@ -95,4 +95,4 @@ RentLens can also refresh an authorized Apify dataset. Send `{"action":"refresh"
 
 Run `npm run typecheck` and `npm run build` to verify the project.
 
-Run `npm run build:pages` to generate the public GitHub Pages preview in `out/`. The preview build uses bundled demo data and public assets.
+Run `npm run build:pages -- --snapshot` to generate the attributed GitHub Pages release in `out/` from the approved `data/listings.json` export. The build checks the file hash and packages the original JSON with its attribution notice. Run `npm run build:pages` for the bundled fictional demo.
