@@ -52,11 +52,10 @@ export function Modal({ title, onClose, children, drawer = false }: { title: str
   );
 }
 
-export default function RentalDetails({ rental, preferences, onClose, demo, enriching }: {
+export default function RentalDetails({ rental, preferences, onClose, enriching }: {
   rental: RankedProperty;
   preferences: Preferences;
   onClose: () => void;
-  demo: boolean;
   enriching: boolean;
 }) {
   const { property, commute, marketBenchmark, scores } = rental;
@@ -64,16 +63,14 @@ export default function RentalDetails({ rental, preferences, onClose, demo, enri
   const rankingSafety = rental.safetyUsed && (rental.safetyUsed.source !== safety.source || rental.safetyUsed.granularity !== safety.granularity || rental.safetyUsed.score !== safety.score) ? rental.safetyUsed : null;
   const location = [...new Set([property.area, property.borough, property.postcode].filter(Boolean))].join(", ");
   const listing = safeLink(property.listingUrl);
-  const verifiedDemo = property.isSynthetic ?? demo;
   return (
     <Modal title={property.title} onClose={onClose} drawer>
       <div className="rl-detail-body">
-        <RentalPhoto property={property} large demo={demo} />
+        <RentalPhoto property={property} large />
         <div className="rl-detail-heading">
           <div>
             <p><MapPin size={15} />{location || "Location unavailable"}</p>
             <p>{property.address ?? (property.locationPrecision === "area" ? "Approximate area location" : "Full address unavailable")}</p>
-            {verifiedDemo && <span className="rl-mode-pill rl-mode-demo">Synthetic demo listing</span>}
             {enriching && <p className="rl-field-note" role="status">Checking property sources…</p>}
           </div>
           <ValueScore score={rental.finalScore} />
@@ -94,7 +91,7 @@ export default function RentalDetails({ rental, preferences, onClose, demo, enri
         </DetailSection>
         <DetailSection icon={<BadgePoundSterling size={18} />} title="Monthly housing cost">
           <dl className="rl-cost-breakdown">
-            <div><dt><strong>Advertised rent</strong><small>{verifiedDemo ? "Synthetic" : property.source}</small></dt><dd>{money(property.monthlyRent)}</dd></div>
+            <div><dt><strong>Advertised rent</strong><small>{property.source}</small></dt><dd>{money(property.monthlyRent)}</dd></div>
             {(Object.keys(billLabels) as (keyof IncludedBills)[]).map((key) => {
               const item = rental.costs[key];
               return <div key={key}><dt><strong>{billLabels[key]} <span className={`rl-cost-status rl-status-${item.status}`}>{titleCase(item.status)}</span></strong><small><SourceLink value={item.sourceUrl}>{item.source}</SourceLink>{item.note ? ` · ${item.note}` : ""}</small></dt><dd>{money(item.amount)}</dd></div>;

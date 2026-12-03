@@ -17,14 +17,12 @@ function safeLink(value: string | null | undefined) {
 
 export { safeLink };
 
-export function RentalPhoto({ property, large = false, demo = false }: { property: RentalProperty; large?: boolean; demo?: boolean }) {
+export function RentalPhoto({ property, large = false }: { property: RentalProperty; large?: boolean }) {
   const image = property.imageUrls.map(safeLink).find((url) => url !== null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const photoIndex = [...property.id].reduce((total, char) => ((total * 33) ^ char.charCodeAt(0)) >>> 0, 5381) % 4;
-  const synthetic = property.isSynthetic ?? demo;
   return (
-    <div className={`rl-photo${large ? " rl-photo-large" : ""}${synthetic ? ` rl-demo-photo rl-demo-photo-${photoIndex}` : ""}`}>
-      {synthetic ? <span className="rl-image-label">Illustrative photo</span> : image && failedUrl !== image ? (
+    <div className={`rl-photo${large ? " rl-photo-large" : ""}`}>
+      {image && failedUrl !== image ? (
         // Rental photos can originate from any permitted import, so Next's static host allowlist cannot be used.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt={property.title} loading={large ? "eager" : "lazy"} referrerPolicy="no-referrer" onError={() => setFailedUrl(image)} />
@@ -53,11 +51,10 @@ export function BenchmarkTag({ percent }: { percent: number | null }) {
   );
 }
 
-export default function RentalCard({ rental, onOpen, budgetType, demo }: {
+export default function RentalCard({ rental, onOpen, budgetType }: {
   rental: RankedProperty;
   onOpen: () => void;
   budgetType: BudgetType;
-  demo: boolean;
 }) {
   const { property, finalScore, trueMonthlyCost, commute, commuteMinutes, marketDiscountPercent, dataConfidence, potentialAnnualRentSaving } = rental;
   const location = [...new Set([property.area, property.borough, property.postcode].filter(Boolean))].join(", ");
@@ -67,7 +64,7 @@ export default function RentalCard({ rental, onOpen, budgetType, demo }: {
   return (
     <article className="rl-rental-card" id={`rental-${property.id}`}>
       <div className="rl-card-main">
-        <RentalPhoto property={property} demo={demo} />
+        <RentalPhoto property={property} />
         <div className="rl-card-info">
           <div className="rl-card-heading">
             <div>

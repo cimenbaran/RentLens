@@ -1,0 +1,71 @@
+{
+  "updatedAt": "2026-12-03",
+  "properties": [
+    {
+      "title": "Acacia Road, Leytonstone",
+      "source": "Theydons",
+      "listingUrl": "https://www.theydons.com/property/acacia-road-leytonstone-e11-3/",
+      "monthlyRent": 1375,
+      "propertyType": "Flat",
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "postcode": "E11 3PQ",
+      "borough": "Waltham Forest",
+      "latitude": 51.560068,
+      "longitude": 0.012488,
+      "locationPrecision": "postcode",
+      "epcRating": "C",
+      "councilTaxBand": "B",
+      "amenities": ["Communal garden"]
+    },
+    {
+      "title": "Selwyn Avenue, Highams Park",
+      "source": "Theydons",
+      "listingUrl": "https://www.theydons.com/property/selwyn-avenue-highams-park-e4/",
+      "monthlyRent": 1550,
+      "propertyType": "Flat",
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "postcode": "E4 9LR",
+      "borough": "Waltham Forest",
+      "latitude": 51.607045,
+      "longitude": -0.003301,
+      "locationPrecision": "postcode",
+      "furnished": false,
+      "epcRating": "C",
+      "councilTaxBand": "B"
+    },
+    {
+      "title": "Hoe Street, Walthamstow",
+      "source": "The Stow Brothers",
+      "listingUrl": "https://www.stowbrothers.com/property/hoe-street-walthamstow-95/",
+      "monthlyRent": 1600,
+      "propertyType": "Flat",
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "postcode": "E17 9PT",
+      "borough": "Waltham Forest",
+      "latitude": 51.581093,
+      "longitude": -0.018164,
+      "locationPrecision": "postcode",
+      "availableAt": "2026-12-04",
+      "heatingType": "Gas",
+      "furnished": false
+    },
+    {
+      "title": "Pembury Road, Tottenham",
+      "source": "The Stow Brothers",
+      "listingUrl": "https://www.stowbrothers.com/property/pembury-road-tottenham-11/",
+      "monthlyRent": 1650,
+      "propertyType": "Flat",
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "postcode": "N17 8LY",
+      "borough": "Haringey",
+      "latitude": 51.599641,
+      "longitude": -0.06976,
+      "locationPrecision": "postcode",
+      "furnished": false
+    }
+  ]
+}

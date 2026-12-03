@@ -1,5 +1,5 @@
 export type RentalType = "entire-property" | "room" | "unknown";
-export type DataMode = "demo" | "live" | "imported";
+export type DataMode = "snapshot" | "live" | "imported";
 export type Confidence = "high" | "medium" | "low" | "unavailable";
 
 export interface IncludedBills {

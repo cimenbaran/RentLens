@@ -1,5 +1,5 @@
 import councilTaxRates from "@/data/council-tax-2026-27.json";
-import onsRents from "@/data/ons-rents-2026-08.json";
+import onsRents from "@/data/ons-rents-2026-10.json";
 import type { CostItem, IncludedBills, MarketBenchmark, Preferences, RentalProperty } from "./types";
 
 export const COUNCIL_TAX_SOURCE = "MHCLG council tax 2026–27, Table 10";
@@ -45,7 +45,7 @@ export function officialRentBenchmark(property: RentalProperty): MarketBenchmark
     source: "ONS PIPR average private rent · borough and bedrooms",
     kind: "official",
     count: null,
-    date: "August 2026",
+    date: "October 2026",
     sourceUrl: ONS_RENT_SOURCE_URL,
   } : null;
 }

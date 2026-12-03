@@ -1,14 +1,33 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { getDemoListings, unknownBills, unknownSafety } from "./demo-listings";
+import snapshot from "../data/listing-snapshot.json";
 import { londonBorough } from "./london-boroughs";
 import { lookupPostcode, normalizePostcode } from "./providers/postcodes";
 import type { GeocodedPostcode } from "./providers/postcodes";
-import type { DataMode, IncludedBills, PropertyDataset, RentalProperty, RentalType } from "./types";
+import type { DataMode, IncludedBills, PropertyDataset, RentalProperty, RentalType, SafetyData } from "./types";
 
 type Fields = Record<string, unknown>;
-type ImportMode = Exclude<DataMode, "demo">;
+type ImportMode = Exclude<DataMode, "snapshot">;
+
+const unknownBills: IncludedBills = {
+  electricity: null,
+  heating: null,
+  water: null,
+  broadband: null,
+  councilTax: null,
+};
+
+const unknownSafety: SafetyData = {
+  score: null,
+  annualCrimeRate: null,
+  crimeRateUnit: null,
+  relativeRating: null,
+  source: null,
+  granularity: null,
+  dataDate: null,
+  confidence: "unavailable",
+};
 
 export const MAX_IMPORT_ROWS = 5_000;
 export const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
@@ -114,19 +133,20 @@ function postcodeFrom(address: string | null): string | null {
 }
 
 function rentFrom(row: Fields): number | null {
-  const monthly = positive(pick(row, "monthlyrent", "rentpcm", "monthlyprice", "pricepcm", "pricegbp"));
+  const monthly = positive(pick(row, "monthlyrent", "rentpcm", "monthlyprice", "pricepcm"));
   if (monthly !== null) return monthly;
   const weekly = positive(pick(row, "weeklyrent", "rentpw", "weeklyprice", "pricepw"));
   if (weekly !== null) return Math.round(weekly * 52 / 12 * 100) / 100;
 
-  const value = pick(row, "rent", "price", "askingrent", "displayprice");
+  const priceGbp = pick(row, "pricegbp");
+  const value = positive(priceGbp) === null ? pick(row, "rent", "price", "askingrent", "displayprice") : priceGbp;
   const amount = positive(value);
   if (amount === null) return null;
-  const cadence = `${stringValue(value) ?? ""} ${stringValue(pick(row, "rentperiod", "rentfrequency", "pricefrequency", "priceperiod", "frequency")) ?? ""}`;
-  if (/\b(?:weekly|per\s+week|pw)\b|\bp\.w\.?|\/\s*(?:wk|week)\b/i.test(cadence)) {
+  const cadence = `${stringValue(value) ?? ""} ${stringValue(pick(row, "rentperiod", "rentfrequency", "pricefrequency", "priceperiod", "frequency")) ?? ""}`.replace(/(\d)(?=[a-z])/gi, "$1 ");
+  if (/\b(?:weekly|week|pw)\b|\bp\.w\.?|\/\s*(?:wk|week)\b/i.test(cadence)) {
     return Math.round(amount * 52 / 12 * 100) / 100;
   }
-  if (/\b(?:daily|nightly|annual(?:ly)?|yearly|per\s+(?:year|day|night)|pa)\b|\bp\.a\.?/i.test(cadence)) return null;
+  if (/\b(?:daily|nightly|annual(?:ly)?|yearly|year|day|night|pa)\b|\bp\.a\.?/i.test(cadence)) return null;
   return amount;
 }
 
@@ -217,6 +237,7 @@ function listingImages(value: unknown): string[] {
 
 function normalizeProperty(input: unknown, fetchedAt: string, defaultSource: string): RentalProperty | null {
   const row = normalizedKeys(input);
+  if (booleanValue(pick(row, "issynthetic", "synthetic")) === true) return null;
   const operation = stringValue(pick(row, "operation", "listingoperation", "transactiontype"));
   const status = stringValue(pick(row, "status", "displaystatus", "listingstatus"))?.replace(/[_-]/g, " ");
   if (operation && /^(?:sale|sell|for sale|buy)$/i.test(operation)) return null;
@@ -298,7 +319,7 @@ function normalizeProperty(input: unknown, fetchedAt: string, defaultSource: str
     fetchedAt: dateValue(pick(row, "fetchedat", "scrapedat", "collectedat")) ?? fetchedAt,
     listedAt: dateValue(pick(row, "listedat", "listingdate", "firstseen", "firstlistedat")),
     availableAt: dateValue(pick(row, "availableat", "availabilitydate", "letavailabledate")),
-    isSynthetic: booleanValue(pick(row, "issynthetic", "synthetic")) === true,
+    isSynthetic: false,
   };
 
   const identity = providedId ? `${normalizedText(source)}:${providedId}`
@@ -372,7 +393,10 @@ export function parseCsv(input: string): unknown[] {
   if (quoted) throw new ListingImportError("The CSV has an unterminated quoted field.");
   if (row.length || cell) rows.push([...row, cell]);
   const [headers, ...data] = rows;
-  if (!headers || headers.length < 2) throw new ListingImportError("Provide a CSV with a header row and listing columns.");
+  if (!headers?.some((header) => header.trim())) throw new ListingImportError("Provide a CSV with a header row and listing columns.");
+  if (data.some((values) => values.length > headers.length)) {
+    throw new ListingImportError("A CSV row has more columns than the header. Put values containing commas in quotes.");
+  }
   return data.map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
 }
 
@@ -383,15 +407,22 @@ async function readStored(): Promise<PropertyDataset | null> {
     if (stored && Array.isArray(stored.properties) && (stored.mode === "live" || stored.mode === "imported") && typeof stored.updatedAt === "string") {
       return stored as unknown as PropertyDataset;
     }
-    return null;
+    throw new Error("Invalid saved rental dataset.");
   } catch (error) {
-    if (record(error)?.code === "ENOENT" || error instanceof SyntaxError) return null;
+    if (record(error)?.code === "ENOENT") return null;
     throw error;
   }
 }
 
 export async function getListings(): Promise<PropertyDataset> {
-  return await readStored().catch(() => null) ?? getDemoListings();
+  const saved = await readStored();
+  if (saved) return { ...saved, properties: saved.properties.filter((property) => !property.isSynthetic) };
+  const properties = snapshot.properties.map((row) => {
+    const property = normalizeProperty(row, snapshot.updatedAt, row.source);
+    if (!property) throw new Error("Invalid bundled rental listing.");
+    return property;
+  });
+  return { properties, mode: "snapshot", updatedAt: snapshot.updatedAt };
 }
 
 async function initializePostcodes(properties: RentalProperty[]): Promise<RentalProperty[]> {
@@ -445,7 +476,7 @@ export function saveImportedListings(rows: unknown[], mode: ImportMode = "import
     const valid = rows.map((row) => normalizeProperty(row, now, mode === "live" ? "Apify dataset" : "Listing import"))
       .filter((property): property is RentalProperty => property !== null);
     const fresh = deduplicate(await initializePostcodes(deduplicate(valid)));
-    if (!fresh.length) throw new ListingImportError("No valid rentals found. Include a positive monthlyRent or weeklyRent for each available rental.", 422);
+    if (!fresh.length) throw new ListingImportError("No valid rentals found. Include a positive monthly or weekly rent for an available, non-synthetic listing.", 422);
 
     const prior = append ? await readStored() : null;
     const properties = prior ? deduplicate([...fresh, ...prior.properties]) : fresh;
